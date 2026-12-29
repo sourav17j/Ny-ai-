@@ -1,66 +1,37 @@
-# ICT NY Scalping AI – Streamlit + Gemini Vision
+# ICT NY Scalping AI — Selective Major Forex & Crypto Version
 
-Android-friendly Streamlit app for screenshot-based ICT chart review using:
-- May 2017 ICT Amplified Daytrading & Scalping study notes
-- June 2017 ICT Community Trading Concepts study notes
-- Gemini Vision for chart screenshot inspection
+Android-friendly Streamlit screenshot analyzer using Gemini Vision and the user's May/June 2017 ICT study-note PDFs.
 
-## Important: PDFs are uploaded by the user
-The project ZIP does not redistribute the two study-note PDFs. Upload your own copies in the app under the two PDF uploaders.
+## Select an instrument
+- **Major Forex:** EURUSD, GBPUSD, USDJPY, USDCHF, USDCAD, AUDUSD, NZDUSD
+- **Major Crypto (USDT quoted):** BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, SOLUSDT, ADAUSDT, DOGEUSDT, TRXUSDT, AVAXUSDT, LINKUSDT
+- **Custom symbol:** enter another symbol manually.
 
-## Run locally
-1. Install Python 3.10 or newer.
-2. Extract this ZIP.
-3. Open a terminal in the project folder.
-4. Run:
+This is a selective, one-chart-at-a-time analyzer. It does not automatically scan every pair or retrieve live market data. Upload the chart screenshot for the selected symbol.
 
-```bash
-pip install -r requirements.txt
-streamlit run app.py
-```
+## Gemini model fallback
+Primary default: `gemini-3.8-flash`
+Backups: `gemini-3.5-flash-lite`, `gemini-3.7-flash`
 
-Open the local Streamlit URL in your browser. On Android, the app layout is responsive; for cloud deployment, use the steps below.
+The app tries the selected model, then the remaining model IDs when a model is missing, rate-limited, overloaded or temporarily unavailable. Model access varies by API key/project. A fallback cannot bypass invalid credentials, permission denial or exhausted quota.
 
-## Deploy on Streamlit Community Cloud
-1. Create a GitHub repository and upload `app.py` and `requirements.txt`.
-2. Open Streamlit Community Cloud and deploy the repository, selecting `app.py`.
-3. In the app's Settings / Secrets, add:
+Google model documentation:
+- https://docs.cloud.google.com/gemini/platform/models/model-versions
+- https://docs.cloud.google.com/gemini/platform/models/guides/gemini-3-5-flash-lite
 
-```toml
-GEMINI_API_KEY = "YOUR_GEMINI_API_KEY"
-```
+## Setup
+1. Extract the ZIP.
+2. Push `app.py` and `requirements.txt` to your GitHub repository.
+3. Deploy with Streamlit Community Cloud.
+4. In app Settings → Secrets, add:
+   ```toml
+   GEMINI_API_KEY = "YOUR_GEMINI_API_KEY"
+   ```
+5. Open the app on Android, upload both reference PDFs, select a pair and timeframe, upload its chart screenshot, and analyze.
 
-4. Open the deployed app on Android Chrome.
-5. Upload both PDF notes and a chart screenshot, then run the analysis.
-
-You can also paste the API key into the sidebar for a temporary session. Do not commit API keys to GitHub.
-
-## Suggested screenshot quality
-- Include enough candles to show the relevant price swing.
-- Keep the price scale visible.
-- Include symbol and timeframe where possible.
-- Include Asian range / opening price markings if you use them.
-- State the timezone if session timing matters.
-
-## Current limitations
-- This is screenshot analysis, not a live market-data feed.
-- It does not connect to a broker or place orders.
-- It cannot reliably derive futures open interest, COT data, order-book flow, or commercial positioning from a normal candlestick screenshot.
-- If prices or chart labels are unreadable, it should mark them as unclear rather than invent levels.
-- PDF extraction reads embedded text. Some scanned/image-only pages may yield little text; the chart screenshot is still sent to Gemini Vision.
-
-## Troubleshooting
-- `ModuleNotFoundError`: run `pip install -r requirements.txt`.
-- API key error: verify the key and that Gemini API access is enabled.
-- Model not found: choose another Gemini model available to your account in the sidebar.
-- Blank PDF context: the PDF may be image-only; a future version can add page-image extraction/OCR.
-
-
-## Gemini model backups (updated)
-The app now uses this model order by default:
-1. `gemini-3.5-flash-lite` (primary)
-2. `gemini-3.8-flash` (backup)
-
-If a model returns a not-found/retired-model response, rate limit, temporary unavailable/capacity error, or server error, the app automatically tries the next model. The sidebar also lets you choose the primary model. The app displays which model succeeded.
-
-A backup cannot fix an invalid API key, project permission denial, blocked API access, or exhausted quota across all models. Confirm the models available to your key in [Google AI Studio](https://aistudio.google.com/). Keep the key in Streamlit Secrets as `GEMINI_API_KEY`; never commit it to GitHub.
+## Important
+- Keep API keys out of GitHub.
+- The PDFs are not bundled; upload your own copies.
+- Analysis is educational, not a trade instruction or financial advice.
+- It does not place orders, connect to a broker, or provide a true multi-symbol live scanner.
+- If screenshot labels are unclear, the app must say so rather than inventing price levels.

@@ -26,15 +26,19 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 st.title("📈 ICT NY Scalping AI")
-st.caption("May 2017 Scalping framework + June 2017 institutional context • Gemini Vision")
+st.caption("Major Forex + Major Crypto selective scanner • May/June 2017 ICT references • Gemini Vision")
 
 with st.expander("How this app works", expanded=False):
     st.markdown("""
     1. Add your Gemini API key.
     2. Upload the May 2017 and June 2017 study-note PDFs.
     3. Upload a clear TradingView/chart screenshot.
-    4. Select the instrument, chart timeframe and session timezone.
-    5. Run the analysis. The app returns a setup assessment, not an order.
+    4. Select Major Forex, Major Crypto or Custom symbol, then choose one pair.
+    5. Select chart timeframe and session timezone.
+    6. Run the analysis. The app returns a setup assessment, not an order.
+
+    Supported forex majors: EURUSD, GBPUSD, USDJPY, USDCHF, USDCAD, AUDUSD, NZDUSD.
+    Supported crypto majors (USDT quote): BTC, ETH, BNB, XRP, SOL, ADA, DOGE, TRX, AVAX and LINK.
     """)
 
 def get_api_key():
@@ -53,17 +57,19 @@ with st.sidebar:
         type="password",
         help="Stored only for this app session unless configured in Streamlit secrets."
     )
+    # Current multimodal model IDs; actual availability depends on the API key/project.
     model_options = [
-        "gemini-3.5-flash-lite",
         "gemini-3.8-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.7-flash",
     ]
     model_name = st.selectbox(
-        "Primary Gemini model",
+        "Primary Gemini Vision model",
         model_options,
         index=0,
-        help="The app automatically tries the next backup model if the selected model is unavailable."
+        help="If this model is unavailable or temporarily busy, the app tries the remaining models."
     )
-    st.caption("Backup model: 3.8 Flash")
+    st.caption("Automatic backups: " + ", ".join(m for m in model_options if m != model_name))
     st.markdown("---")
     st.markdown("**Risk reminder**")
     st.caption("Analysis is educational. It does not execute trades or guarantee outcomes.")
@@ -108,12 +114,33 @@ chart_file = st.file_uploader(
     help="Use a clear screenshot with symbol, timeframe, price scale and candles visible where possible."
 )
 
-meta1, meta2, meta3 = st.columns(3)
+FOREX_MAJORS = [
+    "EURUSD", "GBPUSD", "USDJPY", "USDCHF",
+    "USDCAD", "AUDUSD", "NZDUSD",
+]
+CRYPTO_MAJORS = [
+    "BTCUSDT", "ETHUSDT", "BNBUSDT", "XRPUSDT",
+    "SOLUSDT", "ADAUSDT", "DOGEUSDT", "TRXUSDT",
+    "AVAXUSDT", "LINKUSDT",
+]
+
+market_type = st.radio(
+    "Market universe",
+    ["Major Forex", "Major Crypto", "Custom symbol"],
+    horizontal=True,
+    help="Choose one instrument at a time. The app analyzes the chart screenshot you upload; it does not fetch live prices."
+)
+if market_type == "Major Forex":
+    symbol = st.selectbox("Select major forex pair", FOREX_MAJORS, index=0)
+elif market_type == "Major Crypto":
+    symbol = st.selectbox("Select major crypto pair", CRYPTO_MAJORS, index=0)
+else:
+    symbol = st.text_input("Enter custom symbol", value="XAUUSD", placeholder="e.g. XAUUSD, EURGBP, BTCUSD")
+
+meta1, meta2 = st.columns(2)
 with meta1:
-    symbol = st.text_input("Instrument", value="EURUSD", placeholder="e.g. EURUSD, GBPUSD, XAUUSD")
+    timeframe = st.selectbox("Chart timeframe", ["1 minute", "2 minutes", "3 minutes", "5 minutes", "15 minutes", "30 minutes", "1 hour", "4 hours", "Daily"], index=3)
 with meta2:
-    timeframe = st.selectbox("Chart timeframe", ["1 minute", "2 minutes", "3 minutes", "5 minutes", "15 minutes", "1 hour", "4 hours", "Daily"], index=3)
-with meta3:
     timezone = st.selectbox("Chart/session timezone", ["New York (ET)", "UTC", "India (IST)", "Other / unknown"], index=0)
 
 extra_context = st.text_area(
@@ -135,6 +162,7 @@ IMPORTANT RULES:
 - Distinguish clearly between (A) what is visible in the screenshot, (B) what the PDFs say, and (C) your interpretation.
 - Never invent prices, candle values, timestamps, Asian range boundaries, opening prices, FVG boundaries or stop/target levels.
 - If chart prices or labels are unreadable, say so and do not manufacture numerical levels.
+- This is a selective chart-screenshot analyzer for the chosen symbol, not an all-pairs live scanner. It does not fetch live prices.
 - A screenshot alone cannot establish real-time market conditions, order-book flow, futures open interest, COT positioning or current commercial hedging. Mark these as unavailable unless explicitly visible in the chart/data.
 - Do not infer a New York session time from the screenshot if its timezone/date is unknown.
 - A setup is not valid merely because one ICT concept appears. Assess confluence and missing conditions.
@@ -143,6 +171,7 @@ IMPORTANT RULES:
 
 USER INPUT:
 Instrument: {symbol}
+Market universe selection: {market_type}
 Chart timeframe: {timeframe}
 Session timezone: {timezone}
 Additional context: {extra_context or "None supplied"}
@@ -206,6 +235,9 @@ if st.button("🔍 Analyze chart with Gemini Vision", type="primary", disabled=(
         st.warning("Upload a chart screenshot first.")
     else:
         try:
+            if not symbol.strip():
+                st.error("Select or enter an instrument symbol.")
+                st.stop()
             image_bytes = chart_file.getvalue()
             pil_image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
             client = genai.Client(api_key=api_key)
