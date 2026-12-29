@@ -53,12 +53,17 @@ with st.sidebar:
         type="password",
         help="Stored only for this app session unless configured in Streamlit secrets."
     )
+    model_options = [
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+    ]
     model_name = st.selectbox(
-        "Gemini model",
-        ["gemini-2.5-flash", "gemini-2.0-flash"],
+        "Primary Gemini model",
+        model_options,
         index=0,
-        help="If a model is unavailable to your API key, choose another supported Gemini model."
+        help="The app automatically tries the next backup model if the selected model is unavailable."
     )
+    st.caption("Backup model: 3.8 Flash")
     st.markdown("---")
     st.markdown("**Risk reminder**")
     st.caption("Analysis is educational. It does not execute trades or guarantee outcomes.")
@@ -205,19 +210,47 @@ if st.button("🔍 Analyze chart with Gemini Vision", type="primary", disabled=(
             pil_image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
             client = genai.Client(api_key=api_key)
             prompt = build_prompt(may_text, june_text)
-            with st.spinner("Gemini is inspecting the chart and checking the ICT reference notes..."):
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=[
-                        prompt,
-                        types.Part.from_bytes(data=image_bytes, mime_type=chart_file.type)
-                    ],
-                    config=types.GenerateContentConfig(
-                        temperature=0.2,
-                        max_output_tokens=5000,
-                    )
+            backup_models = [m for m in model_options if m != model_name]
+            models_to_try = [model_name] + backup_models
+            response = None
+            used_model = None
+            failures = []
+            with st.spinner("Gemini is inspecting the chart. Automatic backup models are enabled..."):
+                for candidate_model in models_to_try:
+                    try:
+                        response = client.models.generate_content(
+                            model=candidate_model,
+                            contents=[
+                                prompt,
+                                types.Part.from_bytes(data=image_bytes, mime_type=chart_file.type)
+                            ],
+                            config=types.GenerateContentConfig(
+                                temperature=0.2,
+                                max_output_tokens=5000,
+                            )
+                        )
+                        used_model = candidate_model
+                        break
+                    except Exception as model_exc:
+                        failures.append(f"{candidate_model}: {model_exc}")
+                        error_text = str(model_exc).lower()
+                        # Retry another model for missing/retired models, rate limits,
+                        # temporary capacity errors, and server errors. Authentication,
+                        # permission, and malformed-request errors should be shown directly.
+                        retryable = any(token in error_text for token in (
+                            "404", "not_found", "not found", "429", "resource_exhausted",
+                            "503", "unavailable", "500", "internal", "502", "bad gateway",
+                            "504", "deadline", "overloaded", "capacity",
+                        ))
+                        if not retryable:
+                            raise
+            if response is None:
+                raise RuntimeError(
+                    "All configured Gemini models failed.\n\n" + "\n".join(failures)
                 )
-            st.success("Analysis complete")
+            st.success(f"Analysis complete using {used_model}")
+            if used_model != model_name:
+                st.info(f"Primary model {model_name} was unavailable; backup model {used_model} succeeded.")
             st.image(pil_image, caption="Uploaded chart", use_container_width=True)
             answer = response.text or "Gemini returned no text. Try a clearer screenshot or another supported model."
             st.markdown(answer)
@@ -229,7 +262,7 @@ if st.button("🔍 Analyze chart with Gemini Vision", type="primary", disabled=(
             )
         except Exception as exc:
             st.error(f"Analysis failed: {exc}")
-            st.info("Check the API key, model availability, internet connection and image format.")
+            st.info("If every model fails, verify your Gemini API key and check which models are enabled for your project in Google AI Studio. A backup model cannot bypass API-key permissions or quota restrictions.")
 
 st.divider()
 st.caption("Educational chart-analysis tool only. ICT concepts are interpreted from the uploaded notes; this is not financial advice or a trading signal service.")

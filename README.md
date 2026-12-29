@@ -54,3 +54,13 @@ You can also paste the API key into the sidebar for a temporary session. Do not 
 - API key error: verify the key and that Gemini API access is enabled.
 - Model not found: choose another Gemini model available to your account in the sidebar.
 - Blank PDF context: the PDF may be image-only; a future version can add page-image extraction/OCR.
+
+
+## Gemini model backups (updated)
+The app now uses this model order by default:
+1. `gemini-3.5-flash-lite` (primary)
+2. `gemini-3.8-flash` (backup)
+
+If a model returns a not-found/retired-model response, rate limit, temporary unavailable/capacity error, or server error, the app automatically tries the next model. The sidebar also lets you choose the primary model. The app displays which model succeeded.
+
+A backup cannot fix an invalid API key, project permission denial, blocked API access, or exhausted quota across all models. Confirm the models available to your key in [Google AI Studio](https://aistudio.google.com/). Keep the key in Streamlit Secrets as `GEMINI_API_KEY`; never commit it to GitHub.
