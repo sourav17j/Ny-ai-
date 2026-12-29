@@ -1,0 +1,235 @@
+
+import io
+import os
+from typing import List, Tuple
+
+import streamlit as st
+import fitz
+from PIL import Image
+from google import genai
+from google.genai import types
+
+st.set_page_config(
+    page_title="ICT NY Scalping AI",
+    page_icon="📈",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
+st.markdown("""
+<style>
+.block-container {padding-top: 1.1rem; padding-bottom: 2rem; max-width: 1100px;}
+.stButton button, .stDownloadButton button {width:100%; min-height:2.8rem;}
+[data-testid="stFileUploader"] {border-radius: 12px;}
+.small-note {font-size: .86rem; opacity: .8;}
+</style>
+""", unsafe_allow_html=True)
+
+st.title("📈 ICT NY Scalping AI")
+st.caption("May 2017 Scalping framework + June 2017 institutional context • Gemini Vision")
+
+with st.expander("How this app works", expanded=False):
+    st.markdown("""
+    1. Add your Gemini API key.
+    2. Upload the May 2017 and June 2017 study-note PDFs.
+    3. Upload a clear TradingView/chart screenshot.
+    4. Select the instrument, chart timeframe and session timezone.
+    5. Run the analysis. The app returns a setup assessment, not an order.
+    """)
+
+def get_api_key():
+    key = ""
+    try:
+        key = st.secrets.get("GEMINI_API_KEY", "")
+    except Exception:
+        pass
+    return key or os.getenv("GEMINI_API_KEY", "")
+
+with st.sidebar:
+    st.header("Settings")
+    api_key = st.text_input(
+        "Gemini API key",
+        value=get_api_key(),
+        type="password",
+        help="Stored only for this app session unless configured in Streamlit secrets."
+    )
+    model_name = st.selectbox(
+        "Gemini model",
+        ["gemini-2.5-flash", "gemini-2.0-flash"],
+        index=0,
+        help="If a model is unavailable to your API key, choose another supported Gemini model."
+    )
+    st.markdown("---")
+    st.markdown("**Risk reminder**")
+    st.caption("Analysis is educational. It does not execute trades or guarantee outcomes.")
+
+st.subheader("1. Upload the two ICT reference PDFs")
+pdf_col1, pdf_col2 = st.columns(2)
+with pdf_col1:
+    may_pdf = st.file_uploader("May 2017 – Amplified Daytrading & Scalping", type=["pdf"], key="may_pdf")
+with pdf_col2:
+    june_pdf = st.file_uploader("June 2017 – Community Trading Concepts", type=["pdf"], key="june_pdf")
+
+def extract_pdf(uploaded, label: str, max_pages: int = 80) -> str:
+    if uploaded is None:
+        return ""
+    try:
+        data = uploaded.getvalue()
+        doc = fitz.open(stream=data, filetype="pdf")
+        chunks = []
+        for idx, page in enumerate(doc):
+            if idx >= max_pages:
+                break
+            txt = page.get_text("text").strip()
+            if txt:
+                chunks.append(f"[{label} | PDF page {idx+1}]\n{txt}")
+        return "\n\n".join(chunks)
+    except Exception as exc:
+        st.error(f"Could not read {label}: {exc}")
+        return ""
+
+may_text = extract_pdf(may_pdf, "May 2017")
+june_text = extract_pdf(june_pdf, "June 2017")
+
+ready_count = int(bool(may_pdf)) + int(bool(june_pdf))
+st.caption(f"Reference PDFs loaded: {ready_count}/2")
+if may_pdf is None or june_pdf is None:
+    st.info("Upload both PDFs to enable document-grounded analysis. The app can still inspect a chart, but it will clearly label missing reference material.")
+
+st.subheader("2. Upload your chart screenshot")
+chart_file = st.file_uploader(
+    "Choose a chart image from your Android phone",
+    type=["png", "jpg", "jpeg", "webp"],
+    help="Use a clear screenshot with symbol, timeframe, price scale and candles visible where possible."
+)
+
+meta1, meta2, meta3 = st.columns(3)
+with meta1:
+    symbol = st.text_input("Instrument", value="EURUSD", placeholder="e.g. EURUSD, GBPUSD, XAUUSD")
+with meta2:
+    timeframe = st.selectbox("Chart timeframe", ["1 minute", "2 minutes", "3 minutes", "5 minutes", "15 minutes", "1 hour", "4 hours", "Daily"], index=3)
+with meta3:
+    timezone = st.selectbox("Chart/session timezone", ["New York (ET)", "UTC", "India (IST)", "Other / unknown"], index=0)
+
+extra_context = st.text_area(
+    "Optional context",
+    placeholder="Example: Asian range already marked; screenshot taken during New York morning. Mention any chart levels you want checked.",
+    height=85,
+)
+
+st.subheader("3. Run AI analysis")
+
+def build_prompt(may: str, june: str) -> str:
+    return f"""
+You are an educational ICT chart-analysis assistant. Analyze the supplied chart image using the two user-provided reference-note extracts where available.
+
+IMPORTANT RULES:
+- The May 2017 notes are the primary source for the Amplified Daytrading & Scalping framework.
+- The June 2017 notes are secondary context for institutional order flow, premium/discount arrays, market structure and commercial positioning.
+- Do not claim a concept is in a PDF unless it appears in the supplied extracts.
+- Distinguish clearly between (A) what is visible in the screenshot, (B) what the PDFs say, and (C) your interpretation.
+- Never invent prices, candle values, timestamps, Asian range boundaries, opening prices, FVG boundaries or stop/target levels.
+- If chart prices or labels are unreadable, say so and do not manufacture numerical levels.
+- A screenshot alone cannot establish real-time market conditions, order-book flow, futures open interest, COT positioning or current commercial hedging. Mark these as unavailable unless explicitly visible in the chart/data.
+- Do not infer a New York session time from the screenshot if its timezone/date is unknown.
+- A setup is not valid merely because one ICT concept appears. Assess confluence and missing conditions.
+- Never promise win rate, profit or certainty. No auto-trading or execution instructions.
+- If evidence is insufficient, output NO TRADE / WAIT.
+
+USER INPUT:
+Instrument: {symbol}
+Chart timeframe: {timeframe}
+Session timezone: {timezone}
+Additional context: {extra_context or "None supplied"}
+
+MAY 2017 PDF EXTRACT:
+{may[:26000] if may else "NOT UPLOADED. Do not attribute rules to this PDF."}
+
+JUNE 2017 PDF EXTRACT:
+{june[:18000] if june else "NOT UPLOADED. Do not attribute rules to this PDF."}
+
+Return the analysis in this exact structure:
+
+# 1. Chart readability
+- Symbol/timeframe visible?
+- Price scale and candles readable?
+- What cannot be verified?
+
+# 2. Higher-timeframe / directional context
+- Bullish, bearish, or neutral / unknown
+- Evidence visible
+- June-note context that is applicable, if any
+- Data unavailable
+
+# 3. May 2017 scalping checklist
+Assess each as Present / Absent / Unclear / Not applicable:
+- Asian Range High and Low
+- Opening Price
+- Price relative to Asian range and opening price
+- Premium or Discount Array context
+- Order Block
+- Fair Value Gap
+- Liquidity / stop run
+- Short-term sentiment
+- New York session context
+For every item, explain the visual evidence. Do not mark absent if the screenshot does not show enough history.
+
+# 4. Potential trade idea
+- Decision: LONG / SHORT / NO TRADE
+- Setup quality: Low / Moderate / Strong evidence (not a probability)
+- Entry area: exact value only if readable and defensible; otherwise "not determinable"
+- Invalidation / stop area: exact value only if defensible
+- Potential targets: only visible or logically identified chart levels
+- What must happen before entry
+- Reasons to avoid the trade
+
+# 5. Risk and execution checklist
+- Suggested risk controls in general terms; do not prescribe a personal position size
+- Is reward-to-risk measurable from the screenshot?
+- What additional chart/data is required?
+
+# 6. Final verdict
+One concise paragraph. Be conservative. If key context is missing, say NO TRADE / WAIT.
+
+Cite the PDF page numbers when they can be identified from the supplied page markers. Do not fabricate page references.
+"""
+
+if st.button("🔍 Analyze chart with Gemini Vision", type="primary", disabled=(chart_file is None)):
+    if not api_key:
+        st.error("Add your Gemini API key in the sidebar or Streamlit secrets.")
+    elif chart_file is None:
+        st.warning("Upload a chart screenshot first.")
+    else:
+        try:
+            image_bytes = chart_file.getvalue()
+            pil_image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+            client = genai.Client(api_key=api_key)
+            prompt = build_prompt(may_text, june_text)
+            with st.spinner("Gemini is inspecting the chart and checking the ICT reference notes..."):
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=[
+                        prompt,
+                        types.Part.from_bytes(data=image_bytes, mime_type=chart_file.type)
+                    ],
+                    config=types.GenerateContentConfig(
+                        temperature=0.2,
+                        max_output_tokens=5000,
+                    )
+                )
+            st.success("Analysis complete")
+            st.image(pil_image, caption="Uploaded chart", use_container_width=True)
+            answer = response.text or "Gemini returned no text. Try a clearer screenshot or another supported model."
+            st.markdown(answer)
+            st.download_button(
+                "⬇️ Download analysis as TXT",
+                data=answer.encode("utf-8"),
+                file_name=f"{symbol.lower()}_ict_scalping_analysis.txt",
+                mime="text/plain",
+            )
+        except Exception as exc:
+            st.error(f"Analysis failed: {exc}")
+            st.info("Check the API key, model availability, internet connection and image format.")
+
+st.divider()
+st.caption("Educational chart-analysis tool only. ICT concepts are interpreted from the uploaded notes; this is not financial advice or a trading signal service.")
