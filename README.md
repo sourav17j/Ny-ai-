@@ -1,23 +1,25 @@
-# ICT NY Scalping AI — Selective Major Forex & Crypto Version
+# ICT NY Scalping AI — Selective Major Forex & Crypto + Top-Down HTF Bias
 
 Android-friendly Streamlit screenshot analyzer using Gemini Vision and the user's May/June 2017 ICT study-note PDFs.
 
 ## Select an instrument
-- **Major Forex:** EURUSD, GBPUSD, USDJPY, USDCHF, USDCAD, AUDUSD, NZDUSD
-- **Major Crypto (USDT quoted):** BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, SOLUSDT, ADAUSDT, DOGEUSDT, TRXUSDT, AVAXUSDT, LINKUSDT
-- **Custom symbol:** enter another symbol manually.
+- Major Forex: EURUSD, GBPUSD, USDJPY, USDCHF, USDCAD, AUDUSD, NZDUSD
+- Major Crypto (USDT quoted): BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, SOLUSDT, ADAUSDT, DOGEUSDT, TRXUSDT, AVAXUSDT, LINKUSDT
+- Custom symbol: enter another symbol manually.
 
-This is a selective, one-chart-at-a-time analyzer. It does not automatically scan every pair or retrieve live market data. Upload the chart screenshot for the selected symbol.
+## Top-down timeframe analysis
+Upload separate chart screenshots for:
+1. Daily (D1) — broad directional context
+2. 4-hour (H4) — intermediate structure and dealing range
+3. 1-hour (H1) — nearer-term directional structure
+4. Execution chart — the timeframe you selected for the scalp (e.g. 1m, 5m, 15m)
+
+Daily, H4 and H1 uploads are optional individually. The report explicitly marks missing timeframes as not supplied and does not guess their bias. Use the same symbol and a readable price scale on every screenshot. The app compares alignment/conflict across D1 → H4 → H1 → execution chart.
+
+This is a selective, one-instrument-at-a-time screenshot analyzer. It does not automatically scan all pairs or retrieve live market data.
 
 ## Gemini model fallback
-Primary default: `gemini-3.8-flash`
-Backups: `gemini-3.5-flash-lite`, `gemini-3.7-flash`
-
-The app tries the selected model, then the remaining model IDs when a model is missing, rate-limited, overloaded or temporarily unavailable. Model access varies by API key/project. A fallback cannot bypass invalid credentials, permission denial or exhausted quota.
-
-Google model documentation:
-- https://docs.cloud.google.com/gemini/platform/models/model-versions
-- https://docs.cloud.google.com/gemini/platform/models/guides/gemini-3-5-flash-lite
+The app uses the configured primary Gemini model and tries the configured backup model IDs on supported transient/model-not-found errors. Model availability depends on your Google AI Studio project and API key. Fallback cannot bypass invalid credentials, permissions or exhausted quota.
 
 ## Setup
 1. Extract the ZIP.
@@ -27,11 +29,11 @@ Google model documentation:
    ```toml
    GEMINI_API_KEY = "YOUR_GEMINI_API_KEY"
    ```
-5. Open the app on Android, upload both reference PDFs, select a pair and timeframe, upload its chart screenshot, and analyze.
+5. Upload your May and June reference PDFs, choose a pair, upload the execution chart and any D1/H4/H1 charts, then analyze.
 
 ## Important
 - Keep API keys out of GitHub.
 - The PDFs are not bundled; upload your own copies.
-- Analysis is educational, not a trade instruction or financial advice.
-- It does not place orders, connect to a broker, or provide a true multi-symbol live scanner.
-- If screenshot labels are unclear, the app must say so rather than inventing price levels.
+- The model interprets uploaded screenshots; it does not fetch live candles.
+- Use matching symbols and preferably matching chart providers across timeframes.
+- Educational only; not a trade instruction, financial advice, broker connection or auto-trading system.

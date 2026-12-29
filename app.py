@@ -32,10 +32,11 @@ with st.expander("How this app works", expanded=False):
     st.markdown("""
     1. Add your Gemini API key.
     2. Upload the May 2017 and June 2017 study-note PDFs.
-    3. Upload a clear TradingView/chart screenshot.
-    4. Select Major Forex, Major Crypto or Custom symbol, then choose one pair.
-    5. Select chart timeframe and session timezone.
-    6. Run the analysis. The app returns a setup assessment, not an order.
+    3. Upload your execution-timeframe chart screenshot.
+    4. Optionally upload separate Daily, H4 and H1 screenshots of the same symbol for top-down bias.
+    5. Select Major Forex, Major Crypto or Custom symbol, then choose one pair.
+    6. Select chart timeframe and session timezone.
+    7. Run the analysis. The app returns a setup assessment, not an order.
 
     Supported forex majors: EURUSD, GBPUSD, USDJPY, USDCHF, USDCAD, AUDUSD, NZDUSD.
     Supported crypto majors (USDT quote): BTC, ETH, BNB, XRP, SOL, ADA, DOGE, TRX, AVAX and LINK.
@@ -114,6 +115,17 @@ chart_file = st.file_uploader(
     help="Use a clear screenshot with symbol, timeframe, price scale and candles visible where possible."
 )
 
+st.markdown("### Higher-timeframe bias charts")
+st.caption("Upload separate screenshots for Daily, H4 and H1. These are optional individually, but all three give the strongest context. Keep the same symbol and show readable candles and price scale.")
+htf_col1, htf_col2, htf_col3 = st.columns(3)
+with htf_col1:
+    daily_file = st.file_uploader("Daily (D1) chart", type=["png", "jpg", "jpeg", "webp"], key="daily_chart")
+with htf_col2:
+    h4_file = st.file_uploader("4-hour (H4) chart", type=["png", "jpg", "jpeg", "webp"], key="h4_chart")
+with htf_col3:
+    h1_file = st.file_uploader("1-hour (H1) chart", type=["png", "jpg", "jpeg", "webp"], key="h1_chart")
+
+
 FOREX_MAJORS = [
     "EURUSD", "GBPUSD", "USDJPY", "USDCHF",
     "USDCAD", "AUDUSD", "NZDUSD",
@@ -172,8 +184,9 @@ IMPORTANT RULES:
 USER INPUT:
 Instrument: {symbol}
 Market universe selection: {market_type}
-Chart timeframe: {timeframe}
+Execution chart timeframe: {timeframe}
 Session timezone: {timezone}
+Higher-timeframe screenshots supplied: Daily={"Yes" if daily_file else "No"}, H4={"Yes" if h4_file else "No"}, H1={"Yes" if h1_file else "No"}
 Additional context: {extra_context or "None supplied"}
 
 MAY 2017 PDF EXTRACT:
@@ -189,11 +202,24 @@ Return the analysis in this exact structure:
 - Price scale and candles readable?
 - What cannot be verified?
 
-# 2. Higher-timeframe / directional context
-- Bullish, bearish, or neutral / unknown
-- Evidence visible
-- June-note context that is applicable, if any
-- Data unavailable
+# 2. Top-down higher-timeframe bias (Daily → H4 → H1)
+For EACH timeframe screenshot actually supplied:
+- Direction: bullish / bearish / neutral / unclear
+- Market structure: HH/HL, LH/LL, range, or unclear
+- Visible dealing range and premium/discount only if swing points are clearly visible
+- Liquidity pools / obvious highs and lows
+- Displacement, BOS/MSS, FVG or order block only when visually supported
+- Important levels and what would invalidate the directional read
+If a timeframe image was not supplied, explicitly write "Not supplied — cannot assess"; never infer it from the lower-timeframe image.
+Then provide:
+- Daily bias
+- H4 bias
+- H1 bias
+- Alignment: aligned / partially aligned / conflicting / insufficient data
+- Overall directional bias for the NY scalp: bullish / bearish / neutral / unknown
+- Which timeframe currently has the clearest evidence and why
+- What price action would confirm or invalidate the bias
+Keep observed facts separate from interpretation. Do not invent prices.
 
 # 3. May 2017 scalping checklist
 Assess each as Present / Absent / Unclear / Not applicable:
@@ -223,7 +249,7 @@ For every item, explain the visual evidence. Do not mark absent if the screensho
 - What additional chart/data is required?
 
 # 6. Final verdict
-One concise paragraph. Be conservative. If key context is missing, say NO TRADE / WAIT.
+One concise paragraph. State the Daily/H4/H1 bias alignment and whether the execution chart agrees. Be conservative. If key context is missing or timeframes conflict without a clear setup, say NO TRADE / WAIT.
 
 Cite the PDF page numbers when they can be identified from the supplied page markers. Do not fabricate page references.
 """
@@ -254,7 +280,26 @@ if st.button("🔍 Analyze chart with Gemini Vision", type="primary", disabled=(
                             model=candidate_model,
                             contents=[
                                 prompt,
-                                types.Part.from_bytes(data=image_bytes, mime_type=chart_file.type)
+                                "EXECUTION-TIMEFRAME CHART (the chart to assess for a scalp):",
+                                types.Part.from_bytes(data=image_bytes, mime_type=chart_file.type),
+                                *(
+                                    [
+                                        "DAILY (D1) HIGHER-TIMEFRAME CHART:",
+                                        types.Part.from_bytes(data=daily_file.getvalue(), mime_type=daily_file.type),
+                                    ] if daily_file else []
+                                ),
+                                *(
+                                    [
+                                        "4-HOUR (H4) HIGHER-TIMEFRAME CHART:",
+                                        types.Part.from_bytes(data=h4_file.getvalue(), mime_type=h4_file.type),
+                                    ] if h4_file else []
+                                ),
+                                *(
+                                    [
+                                        "1-HOUR (H1) HIGHER-TIMEFRAME CHART:",
+                                        types.Part.from_bytes(data=h1_file.getvalue(), mime_type=h1_file.type),
+                                    ] if h1_file else []
+                                ),
                             ],
                             config=types.GenerateContentConfig(
                                 temperature=0.2,
